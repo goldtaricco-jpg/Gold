@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prezzi Oro & Argento + Prodotti</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  background: linear-gradient(135deg, #1e3c72, #2a5298);
+  color: white;
+}
+header {
+  text-align: center;
+  padding: 20px;
+  background: rgba(0,0,0,0.5);
+}
+h1 { margin: 0; font-size: 2rem; }
+.box {
+  background: rgba(255,255,255,0.1);
+  margin: 20px auto;
+  padding: 15px;
+  border-radius: 10px;
+  width: 90%;
+  max-width: 600px;
+}
+input, select, button {
+  padding: 8px;
+  margin: 5px 0;
+  width: 100%;
+  border-radius: 5px;
+  border: none;
+}
+button {
+  background: #ffcc00;
+  color: black;
+  font-weight: bold;
+  cursor: pointer;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td, th {
+  border: 1px solid #ddd;
+  padding: 8px;
+  background: rgba(255,255,255,0.15);
+}
+th {
+  background: rgba(0,0,0,0.25);
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Oro & Argento in tempo reale + Catalogo Prodotti</h1>
+</header>
+
+<div class="box">
+  <p><b>Oro:</b> <span id="oro">--</span> €/g</p>
+  <p><b>Argento:</b> <span id="argento">--</span> €/g</p>
+  <button onclick="aggiornaPrezzi()">Aggiorna</button>
+</div>
+
+<div class="box">
+  <h2>Nuovo prodotto</h2>
+  <input id="nome" placeholder="Nome prodotto">
+  <select id="metallo">
+    <option value="oro">Oro</option>
+    <option value="argento">Argento</option>
+  </select>
+  <input id="grammi" type="number" placeholder="Grammatura">
+  <input id="manifattura" type="number" placeholder="Prezzo di manifattura">
+  <button onclick="aggiungiProdotto()">Aggiungi Prodotto</button>
+</div>
+
+<div class="box">
+  <h2>Lista Prodotti</h2>
+  <table id="tabella">
+    <tr><th>Nome</th><th>Metallo</th><th>Grammi</th><th>Manifattura</th><th>Prezzo</th></tr>
+  </table>
+</div>
+
+<script>
+let prezzoOro = 0, prezzoArgento = 0;
+
+// aggiorna prezzi da API
+async function aggiornaPrezzi() {
+  const oroUSD = await fetch("https://api.metals.live/v1/spot/gold").then(r=>r.json());
+  const argUSD = await fetch("https://api.metals.live/v1/spot/silver").then(r=>r.json());
+  const cambio = await fetch("https://api.exchangerate.host/latest?base=USD&symbols=EUR")
+                .then(r=>r.json()).then(d=>d.rates.EUR);
+
+  prezzoOro = (oroUSD[0][1]*cambio)/31.1035;
+  prezzoArgento = (argUSD[0][1]*cambio)/31.1035;
+
+  document.getElementById("oro").innerText = prezzoOro.toFixed(2);
+  document.getElementById("argento").innerText = prezzoArgento.toFixed(2);
+
+  caricaProdotti();
+}
+
+// salva prodotti in localStorage
+function salvaProdotti(prodotti) {
+  localStorage.setItem("prodotti", JSON.stringify(prodotti));
+}
+
+function leggiProdotti() {
+  let p = localStorage.getItem("prodotti");
+  return p ? JSON.parse(p) : [];
+}
+
+function aggiungiProdotto() {
+  let prodotti = leggiProdotti();
+  let nome = document.getElementById("nome").value;
+  let metallo = document.getElementById("metallo").value;
+  let grammi = parseFloat(document.getElementById("grammi").value);
+  let manif = parseFloat(document.getElementById("manifattura").value);
+
+  let prezzoGrammo = metallo==="oro"? prezzoOro : prezzoArgento;
+  let iva = (metallo==="argento"? 0.22 : 0);
+  let prezzoFinale = (prezzoGrammo*grammi + manif)*(1+iva);
+
+  prodotti.push({nome, metallo, grammi, manif, prezzoFinale});
+  salvaProdotti(prodotti);
+  caricaProdotti();
+}
+
+function caricaProdotti() {
+  let prodotti = leggiProdotti();
+  let tab = document.getElementById("tabella");
+  tab.innerHTML = "<tr><th>Nome</th><th>Metallo</th><th>Grammi</th><th>Manifattura</th><th>Prezzo €</th></tr>";
+
+  prodotti.forEach(p => {
+    let r = tab.insertRow();
+    r.insertCell(0).innerText = p.nome;
+    r.insertCell(1).innerText = p.metallo;
+    r.insertCell(2).innerText = p.grammi;
+    r.insertCell(3).innerText = p.manifattura.toFixed(2);
+    r.insertCell(4).innerText = p.prezzoFinale.toFixed(2);
+  });
+}
+
+aggiornaPrezzi();
+setInterval(aggiornaPrezzi, 300000);
+</script>
+
+</body>
+</html>
